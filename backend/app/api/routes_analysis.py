@@ -1,7 +1,6 @@
 from fastapi import APIRouter
 
 from app.schemas import CompareRequest
-from app.composition_engine import CompositionEngine
 from app.prompt_engine import PromptEngine
 from app.scoring_engine import ScoringEngine
 
@@ -13,10 +12,8 @@ def compare_configurations(payload: CompareRequest):
     a = payload.blueprint_a
     b = payload.blueprint_b
 
-    enriched_a = CompositionEngine.process(a)
-    scores_a = ScoringEngine.evaluate(a, PromptEngine.generate(enriched_a, target_model=a.target_model))
-    enriched_b = CompositionEngine.process(b)
-    scores_b = ScoringEngine.evaluate(b, PromptEngine.generate(enriched_b, target_model=b.target_model))
+    scores_a = ScoringEngine.evaluate(a, PromptEngine.generate(a))
+    scores_b = ScoringEngine.evaluate(b, PromptEngine.generate(b))
 
     diff = {}
     for field in a.model_fields.keys():

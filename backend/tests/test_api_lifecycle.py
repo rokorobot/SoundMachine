@@ -31,7 +31,7 @@ def test_save_creates_one_snapshot_one_history(client):
     assert after["generation_history"] == before["generation_history"] + 1
     assert rec["version"] == 1
     assert rec["parent_snapshot_id"] is None
-    assert rec["engine_version"] == "1.0.0-ws1"
+    assert rec["engine_version"] == "2.0.0-ws2"
     assert rec["artifacts_provenance"] == "STORED"
     assert rec["recommendations"] is not None
     assert rec["created_at"].endswith("Z")

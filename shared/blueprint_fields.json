@@ -1,0 +1,22 @@
+{
+  "note": "Canonical blueprint field order (WS2 P43). Backend lineage.BLUEPRINT_FIELDS and frontend projectStore BLUEPRINT_FIELDS must equal this list exactly.",
+  "fields": [
+    "genre",
+    "bpm",
+    "energy",
+    "motif_type",
+    "motif_presence",
+    "motif_behavior",
+    "harmony_mode",
+    "harmony_complexity",
+    "bass_aggression",
+    "glitch_density",
+    "drum_intensity",
+    "atmosphere_depth",
+    "target_model",
+    "musical_key",
+    "vocal_style",
+    "lyric_theme",
+    "negative_override"
+  ]
+}

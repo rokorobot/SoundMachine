@@ -18,11 +18,11 @@ export default function ArrangementTimeline() {
   }
 
   // Calculate coordinates for a SVG energy line graph
-  // Timeline has 5 phases. We can render a horizontal SVG path
+  // Section count varies by genre (WS2: ambient has 4); spread points evenly.
   const svgWidth = 500;
   const svgHeight = 70;
   const points = arrangementTimeline.map((item, idx) => {
-    const x = (idx / 4) * (svgWidth - 40) + 20;
+    const x = (idx / Math.max(1, arrangementTimeline.length - 1)) * (svgWidth - 40) + 20;
     // Map energy level (0-100) to height (svgHeight - padding)
     const y = svgHeight - 15 - (item.energy_level / 100) * (svgHeight - 30);
     return { x, y, energy: item.energy_level, phase: item.phase };
@@ -127,11 +127,10 @@ export default function ArrangementTimeline() {
 
         {/* Phase node label strip */}
         <div className="flex justify-between px-2 mt-1 text-[8px] font-mono text-zinc-500 uppercase tracking-wider">
-          <span>INTRO</span>
-          <span>ESTABLISH MOTIF</span>
-          <span>PRESSURE BUILD</span>
-          <span>PEAK / MUTATION</span>
-          <span>OUTRO</span>
+          {/* P8: labels come from the same section list as the prompt */}
+          {arrangementTimeline.map((item, idx) => (
+            <span key={idx}>{item.phase}</span>
+          ))}
         </div>
       </div>
 

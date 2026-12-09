@@ -8,17 +8,20 @@ import json
 import re
 import uuid
 
-# The 13 blueprint fields, in the fixed canonical order used for dirtiness and
-# fingerprinting. Must match the frontend canonicalKey ordering exactly.
+# The 17 blueprint fields, in the fixed canonical order used for dirtiness and
+# fingerprinting. Must match the frontend canonicalKey ordering exactly (P43;
+# enforced by the shared fixture shared/blueprint_fields.json).
 BLUEPRINT_FIELDS = [
     "genre", "bpm", "energy", "motif_type", "motif_presence", "motif_behavior",
     "harmony_mode", "harmony_complexity", "bass_aggression", "glitch_density",
     "drum_intensity", "atmosphere_depth", "target_model",
+    # WS2 (P43): appended in this fixed order.
+    "musical_key", "vocal_style", "lyric_theme", "negative_override",
 ]
 
 
 def canonical_key(blueprint):
-    """Deterministic fingerprint of a blueprint over the 13 fields in fixed order."""
+    """Deterministic fingerprint of a blueprint over the canonical fields in fixed order."""
     if hasattr(blueprint, "model_dump"):
         blueprint = blueprint.model_dump()
     ordered = [(f, blueprint.get(f)) for f in BLUEPRINT_FIELDS]

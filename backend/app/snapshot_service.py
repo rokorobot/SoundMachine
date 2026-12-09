@@ -11,11 +11,9 @@ from sqlalchemy.exc import IntegrityError
 
 from app.database import Preset, BlueprintSnapshot, GenerationHistory, Lineage
 from app.errors import APIError
-from app.composition_engine import CompositionEngine
 from app.prompt_engine import PromptEngine
 from app.scoring_engine import ScoringEngine
 from app.motif_engine import MotifEngine
-from app.arrangement_engine import ArrangementEngine
 from app.pipeline_version import PIPELINE_VERSION
 from app.lineage import (
     sanitize_slug, effective_key, new_lineage_key, compose_snapshot_id,
@@ -26,24 +24,22 @@ _SCORE_KEYS = ["overall", "motif_clarity", "genre_focus", "prompt_density",
 
 
 def run_pipeline(bp):
-    """Deterministic authoritative generation. Returns the full artifact set with
-    the motif block embedded into both prompt bodies (as the legacy generator did)."""
-    enriched = CompositionEngine.process(bp)
-    prompts = PromptEngine.generate(enriched, target_model=bp.target_model)
+    """Deterministic authoritative generation (WS2). One PromptPlan drives both
+    renderers and the arrangement timeline (P8); the motif identity appears once
+    per prompt body (P4)."""
+    plan = PromptEngine.build_plan(bp)
+    prompts = PromptEngine.render(plan, target_model=bp.target_model)
     metrics = ScoringEngine.evaluate(bp, prompts)
     motif_block = MotifEngine.generate_block(
         bp.motif_type, bp.motif_presence, bp.motif_behavior, bp.harmony_mode)
-    timeline = ArrangementEngine.generate_timeline(
-        bp.bpm, bp.energy, bp.genre, bp.glitch_density, bp.drum_intensity)
-    for model in ("suno", "udio"):
-        prompts[model]["prompt_body"] = f"{motif_block}\n\n{prompts[model]['prompt_body']}"
     scores = {k: metrics[k] for k in _SCORE_KEYS}
     return {
         "prompts": prompts,
         "scores": scores,
         "recommendations": metrics["recommendations"],
         "motif_block": motif_block,
-        "arrangement_timeline": timeline,
+        "arrangement_timeline": plan["sections"],
+        "machine_negative_prompt": ", ".join(plan["negatives"]["machine_items"]),
     }
 
 
@@ -55,6 +51,7 @@ def preview(bp, client_revision=None):
         "arrangement_timeline": art["arrangement_timeline"],
         "scores": art["scores"],
         "recommendations": art["recommendations"],
+        "machine_negative_prompt": art["machine_negative_prompt"],
         "client_revision": client_revision,
     }
 

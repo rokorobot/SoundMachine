@@ -1,5 +1,6 @@
 from typing import Dict, Any, List
 from app.schemas import CompositionBlueprint
+from app.prompt_engine import vocal_applicable, vocal_by_operator, negative_mode
 
 class ScoringEngine:
     @staticmethod
@@ -210,14 +211,9 @@ class ScoringEngine:
                 "message": "UNDER-DESCRIBED: Prompt tag set is very brief. Consider tweaking controls to add sound descriptors.",
                 "target": "glitch_density"
             })
-        elif tags_len > 110:
-            prompt_density -= 12
-            recommendations.append({
-                "level": "info",
-                "code": "PROMPT_APPROACHING_LIMIT",
-                "message": "PROMPT APPROACHING LIMIT: Style description is dense. Consider lowering a slider to keep tags clear.",
-                "target": "glitch_density"
-            })
+        # WS2 (P36/P37): the former PROMPT_APPROACHING_LIMIT rule (>110 chars) is
+        # removed. It was an undocumented length limit, and the WS2 style
+        # description is deliberately detailed (S1), so it no longer parses meaningfully.
 
         if prompt_density >= 85 and len([r for r in recommendations if r["code"] in ["PROMPT_DENSITY_OVERLOAD", "UNDER_DESCRIBED"]]) == 0:
             recommendations.append({
@@ -257,28 +253,57 @@ class ScoringEngine:
                 "target": "target_model"
             })
 
-        # 5. NEGATIVE PROMPT QUALITY RULES
+        # 5. NEGATIVE PROMPT QUALITY RULES (WS2 P28: mode-aware, effective negatives)
         active_neg = prompts.get(target_model, {}).get("negative_prompt", "")
-        machine_empty = active_neg == "none" or not active_neg.strip()
-        if machine_empty and motif_type == "vocal phrase":
-            # R27: a vocal blueprint legitimately omits vocal exclusions. This is
-            # a machine-owned value, not an operator error, so it is not a deficit.
+        neg_lower = active_neg.lower()
+        mode = negative_mode(blueprint)
+        vocal = vocal_applicable(blueprint)
+        if mode == "none":
+            # An intentional operator choice: disclosed, never a deficit.
             recommendations.append({
                 "level": "info",
-                "code": "VOCAL_NEGATIVE_MACHINE_MANAGED",
-                "message": "VOCAL EXCLUSIONS MACHINE-MANAGED: Vocal blueprints intentionally omit vocal exclusions; the negative prompt is machine-owned.",
-                "target": "target_model"
+                "code": "NEGATIVES_DISABLED_BY_OPERATOR",
+                "message": "NEGATIVES DISABLED BY OPERATOR: No negative prompt is exported, by explicit choice.",
+                "target": "negative_override"
             })
-        elif machine_empty:
-            negative_prompt_quality = 40
-            recommendations.append({
-                "level": "error",
-                "code": "EXCLUSION_DEFICIT",
-                "message": "EXCLUSION DEFICIT: Negative prompt is empty. AI models might leak unwanted vocal or percussion noise.",
-                "target": "target_model"
-            })
+        elif mode == "custom":
+            # Operator-owned text: checked for logical conflicts only, not style.
+            if vocal and "vocal" in neg_lower:
+                negative_prompt_quality -= 25
+                recommendations.append({
+                    "level": "warning",
+                    "code": "CONSTRAINT_CONFLICT",
+                    "message": "CONSTRAINT CONFLICT: Custom negatives exclude vocals but vocal direction is requested.",
+                    "target": "negative_override"
+                })
+            if "drums" in neg_lower and drum_intensity > 50:
+                negative_prompt_quality -= 25
+                recommendations.append({
+                    "level": "warning",
+                    "code": "CONSTRAINT_CONFLICT",
+                    "message": "CONSTRAINT CONFLICT: Excluded drums in negative prompt but drum intensity is high.",
+                    "target": "drum_intensity"
+                })
+        elif not active_neg.strip():
+            if vocal:
+                # R27 (+P30): vocal direction legitimately omits vocal exclusions;
+                # the machine-owned empty negative is not a deficit.
+                recommendations.append({
+                    "level": "info",
+                    "code": "VOCAL_NEGATIVE_MACHINE_MANAGED",
+                    "message": "VOCAL EXCLUSIONS MACHINE-MANAGED: Vocal blueprints intentionally omit vocal exclusions; the negative prompt is machine-owned.",
+                    "target": "target_model"
+                })
+            else:
+                negative_prompt_quality = 40
+                recommendations.append({
+                    "level": "error",
+                    "code": "EXCLUSION_DEFICIT",
+                    "message": "EXCLUSION DEFICIT: Negative prompt is empty. AI models might leak unwanted vocal or percussion noise.",
+                    "target": "target_model"
+                })
         else:
-            if motif_type != "vocal phrase" and "vocals" not in active_neg.lower():
+            if not vocal and "vocals" not in neg_lower:
                 negative_prompt_quality -= 20
                 recommendations.append({
                     "level": "warning",
@@ -286,14 +311,31 @@ class ScoringEngine:
                     "message": "VOCAL LEAKAGE RISK: Instrumental tracks should include 'vocals' in the negative prompt.",
                     "target": "target_model"
                 })
-            
-            if "drums" in active_neg.lower() and drum_intensity > 50:
+            if "drums" in neg_lower and drum_intensity > 50:
                 negative_prompt_quality -= 25
                 recommendations.append({
                     "level": "warning",
                     "code": "CONSTRAINT_CONFLICT",
                     "message": "CONSTRAINT CONFLICT: Excluded drums in negative prompt but drum intensity is high.",
                     "target": "drum_intensity"
+                })
+
+        # 6. WS2 operator-control disclosures (informational, never errors)
+        if vocal_by_operator(blueprint):
+            recommendations.append({
+                "level": "info",
+                "code": "VOCAL_DIRECTION_BY_OPERATOR",
+                "message": "VOCAL DIRECTION BY OPERATOR: Vocal style / lyric theme request vocal direction although the motif is not a vocal phrase.",
+                "target": "vocal_style"
+            })
+        if blueprint.musical_key and blueprint.harmony_mode in ("major", "minor"):
+            key_mode = blueprint.musical_key.split(" ")[1]
+            if key_mode != blueprint.harmony_mode:
+                recommendations.append({
+                    "level": "info",
+                    "code": "KEY_MODE_MISMATCH",
+                    "message": f"KEY / MODE MISMATCH: Musical key {blueprint.musical_key} is used for the key line; harmony mode '{blueprint.harmony_mode}' still shapes harmonic texture.",
+                    "target": "musical_key"
                 })
 
         if negative_prompt_quality >= 85 and len([r for r in recommendations if r["code"] in ["EXCLUSION_DEFICIT", "VOCAL_LEAKAGE_RISK", "CONSTRAINT_CONFLICT"]]) == 0:

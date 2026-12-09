@@ -1,0 +1,42 @@
+{
+  "pipeline_version": "1.0.0-ws1",
+  "note": "Phase-A characterization (WS2 P39): WS1 descriptor phrases for the fixed discrimination pairs, captured from the unmodified WS1 engine. harmony_complexity uses harmony_mode='minor'.",
+  "pairs": {
+    "energy": {
+      "low": 61,
+      "high": 84,
+      "ws1_low": "high energy, driving rhythm, intense power",
+      "ws1_high": "high energy, driving rhythm, intense power"
+    },
+    "bass_aggression": {
+      "low": 30,
+      "high": 55,
+      "ws1_low": "warm analog bassline, solid low-end presence",
+      "ws1_high": "warm analog bassline, solid low-end presence"
+    },
+    "glitch_density": {
+      "low": 25,
+      "high": 45,
+      "ws1_low": "subtle glitch textures, light click-and-pop details",
+      "ws1_high": "subtle glitch textures, light click-and-pop details"
+    },
+    "drum_intensity": {
+      "low": 55,
+      "high": 75,
+      "ws1_low": "heavy drums, aggressive syncopated percussion, pounding beats, metallic snares",
+      "ws1_high": "heavy drums, aggressive syncopated percussion, pounding beats, metallic snares"
+    },
+    "atmosphere_depth": {
+      "low": 55,
+      "high": 75,
+      "ws1_low": "vast atmospheric depths, lush synthesizer pads, sweeping echoes",
+      "ws1_high": "vast atmospheric depths, lush synthesizer pads, sweeping echoes"
+    },
+    "harmony_complexity": {
+      "low": 45,
+      "high": 70,
+      "ws1_low": "layered, rich harmonies in a minor scale",
+      "ws1_high": "layered, rich harmonies in a minor scale"
+    }
+  }
+}
