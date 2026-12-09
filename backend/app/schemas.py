@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 from typing import Optional, List, Literal
 
-from pydantic import BaseModel, Field, ConfigDict, field_serializer
+from pydantic import BaseModel, Field, ConfigDict, field_serializer, field_validator
 
 # --- Enumerated vocabularies (proven safe against all 186 stored blueprints) ---
 Genre = Literal["psycho_glitch_techno", "coldwave", "brutalist_techno", "ambient"]
@@ -13,6 +13,36 @@ MotifBehavior = Literal["fragmenting", "repeating", "soaring", "staccato", "asce
 HarmonyMode = Literal["minor", "major", "phrygian", "chromatic", "dorian"]
 TargetModel = Literal["suno", "udio"]
 OriginType = Literal["preset", "snapshot", "custom"]
+
+# --- WS2 operator prompt controls (P25-P35, P55) ---
+# Bounds are SoundMachina validation bounds, NOT claimed Suno/Udio platform limits (F3).
+NEGATIVE_OVERRIDE_MAX = 400
+VOCAL_STYLE_MAX = 120
+LYRIC_THEME_MAX = 200
+
+KEY_ROOTS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+KEY_MODES = ["major", "minor"]
+MUSICAL_KEYS = [f"{r} {m}" for r in KEY_ROOTS for m in KEY_MODES]  # 24 canonical values
+_FLAT_TO_SHARP = {"Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#"}
+
+
+def normalize_musical_key(value):
+    """P34: trim, case-normalize, map enharmonic flats to canonical sharps.
+    Returns the canonical "<Root> <mode>" or raises ValueError."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValueError("musical_key must be a string or null")
+    parts = value.strip().split()
+    if len(parts) != 2:
+        raise ValueError("musical_key must be '<Root> <mode>'")
+    raw_root, raw_mode = parts
+    root = raw_root[:1].upper() + raw_root[1:].lower()
+    root = _FLAT_TO_SHARP.get(root, root)
+    mode = raw_mode.lower()
+    if root not in KEY_ROOTS or mode not in KEY_MODES:
+        raise ValueError("musical_key is not a supported key")
+    return f"{root} {mode}"
 
 
 def iso_z(dt: Optional[datetime]) -> Optional[str]:
@@ -41,6 +71,38 @@ class CompositionBlueprint(BaseModel):
     drum_intensity: int = Field(..., ge=0, le=100)
     atmosphere_depth: int = Field(..., ge=0, le=100)
     target_model: TargetModel = "suno"
+    # WS2 (P6): optional, behavior-preserving defaults.
+    musical_key: Optional[str] = None
+    vocal_style: str = ""
+    lyric_theme: str = ""
+    negative_override: Optional[str] = None
+
+    @field_validator("musical_key", mode="before")
+    @classmethod
+    def _v_musical_key(cls, v):
+        return normalize_musical_key(v)
+
+    @field_validator("vocal_style", "lyric_theme")
+    @classmethod
+    def _v_vocal_text(cls, v, info):
+        # P29: trimmed; trims-to-empty is the absent state ""; length in code points.
+        v = v.strip()
+        limit = VOCAL_STYLE_MAX if info.field_name == "vocal_style" else LYRIC_THEME_MAX
+        if len(v) > limit:
+            raise ValueError(f"{info.field_name} exceeds {limit} characters")
+        return v
+
+    @field_validator("negative_override")
+    @classmethod
+    def _v_negative_override(cls, v):
+        # P27: null (machine) | "" (none) | non-whitespace custom text, stored verbatim.
+        if v is None or v == "":
+            return v
+        if not v.strip():
+            raise ValueError("negative_override must not be whitespace-only; use \"\" for no negatives")
+        if len(v) > NEGATIVE_OVERRIDE_MAX:
+            raise ValueError(f"negative_override exceeds {NEGATIVE_OVERRIDE_MAX} characters")
+        return v
 
 
 class PresetBase(BaseModel):
@@ -74,6 +136,9 @@ class PreviewResponse(BaseModel):
     arrangement_timeline: list
     scores: dict
     recommendations: list
+    # WS2 (P26/F4): the machine-derived negative prompt for this blueprint regardless
+    # of negative mode, so the UI can make its one-time Custom prefill copy.
+    machine_negative_prompt: str = ""
     client_revision: Optional[int] = None
 
 

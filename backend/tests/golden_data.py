@@ -1,15 +1,12 @@
 """Deterministic engine golden matrix (T1/T26).
 
-Covers all four genres, the vocal-phrase and no-motif special cases, and slider
-boundaries. The committed golden JSON is regenerated with build_goldens() and
+Covers all four genres, the vocal-phrase and no-motif special cases, slider
+boundaries, the WS2 operator prompt controls, and (W27) both members of every
+P39 descriptor discrimination pair across the supported genres. The committed golden JSON is regenerated with build_goldens() and
 must be re-committed (with a PIPELINE_VERSION bump) whenever engine output changes.
 """
 from app.schemas import CompositionBlueprint
-from app.composition_engine import CompositionEngine
-from app.prompt_engine import PromptEngine
-from app.scoring_engine import ScoringEngine
-from app.motif_engine import MotifEngine
-from app.arrangement_engine import ArrangementEngine
+from app.snapshot_service import run_pipeline
 from app.pipeline_version import PIPELINE_VERSION
 
 
@@ -40,17 +37,39 @@ MATRIX = {
                         motif_type="no motif"),
     "max_boundary": _bp(bpm=240, energy=100, motif_presence=100, harmony_complexity=100,
                         bass_aggression=100, glitch_density=100, drum_intensity=100, atmosphere_depth=100),
+    # --- WS2 operator prompt controls ---
+    "key_compatible": _bp(musical_key="F minor"),
+    "key_mismatch": _bp(genre="coldwave", bpm=110, glitch_density=15, musical_key="C major"),
+    "vocal_by_operator": _bp(genre="coldwave", bpm=110, glitch_density=15,
+                             vocal_style="cold spoken-word female vocal", lyric_theme="a city after the power fails"),
+    "vocal_phrase_theme": _bp(genre="coldwave", bpm=110, glitch_density=50, motif_type="vocal phrase",
+                              motif_behavior="soaring", lyric_theme="static between radio stations",
+                              target_model="udio"),
+    "negatives_none": _bp(negative_override=""),
+    "negatives_custom": _bp(negative_override="acoustic guitar, -trumpet, happy pop"),
 }
+
+# W27: both members of each fixed P39 pair, spread across the supported genres.
+_PAIRS = {
+    "energy": (61, 84), "bass_aggression": (30, 55), "glitch_density": (25, 45),
+    "drum_intensity": (55, 75), "atmosphere_depth": (55, 75), "harmony_complexity": (45, 70),
+}
+_PAIR_GENRES = {
+    "psycho_glitch_techno": dict(genre="psycho_glitch_techno", bpm=132),
+    "coldwave": dict(genre="coldwave", bpm=110, glitch_density=15),
+    "brutalist_techno": dict(genre="brutalist_techno", bpm=135),
+    "ambient": dict(genre="ambient", bpm=75, energy=20, drum_intensity=5, glitch_density=10),
+}
+for _dim, (_lo, _hi) in _PAIRS.items():
+    for _g, _base in _PAIR_GENRES.items():
+        for _tag, _v in (("lo", _lo), ("hi", _hi)):
+            MATRIX[f"pair_{_dim}_{_tag}_{_g}"] = _bp(**{**_base, _dim: _v})
 
 
 def build_case(blueprint_dict):
-    bp = CompositionBlueprint(**blueprint_dict)
-    enriched = CompositionEngine.process(bp)
-    prompts = PromptEngine.generate(enriched, target_model=bp.target_model)
-    scores = ScoringEngine.evaluate(bp, prompts)
-    motif = MotifEngine.generate_block(bp.motif_type, bp.motif_presence, bp.motif_behavior, bp.harmony_mode)
-    timeline = ArrangementEngine.generate_timeline(bp.bpm, bp.energy, bp.genre, bp.glitch_density, bp.drum_intensity)
-    return {"prompts": prompts, "scores": scores, "motif_block": motif, "arrangement_timeline": timeline}
+    art = run_pipeline(CompositionBlueprint(**blueprint_dict))
+    return {k: art[k] for k in ("prompts", "scores", "recommendations", "motif_block",
+                                "arrangement_timeline", "machine_negative_prompt")}
 
 
 def build_goldens():

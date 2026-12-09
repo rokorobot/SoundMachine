@@ -1,5 +1,85 @@
 from app.schemas import CompositionBlueprint
 
+# WS2 (P39): finer deterministic bands for the six numeric dimensions. Each band
+# is a distinct descriptive phrase (never raw slider numbers). The fixed WS1
+# discrimination pairs (energy 61/84, bass 30/55, glitch 25/45, drums 55/75,
+# atmosphere 55/75, harmony complexity 45/70) fall into different bands.
+
+def _band(value, bands):
+    """bands: ordered [(upper_exclusive, phrase), ...]; last entry's bound is ignored."""
+    for upper, phrase in bands[:-1]:
+        if value < upper:
+            return phrase
+    return bands[-1][1]
+
+
+ENERGY_BANDS = [
+    (15, "near-still, hushed, barely moving"),
+    (30, "calm, relaxed, subdued low energy"),
+    (45, "gentle moderate energy, unhurried pulse"),
+    (60, "moderate energy, steady pulse, solid groove"),
+    (72, "high energy, driving rhythm, confident momentum"),
+    (85, "very high energy, surging rhythm, intense forward pressure"),
+    (95, "extreme energy, explosive impact, relentless power"),
+    (None, "maximum intensity, total overdrive, unrelenting peak energy"),
+]
+
+BASS_BANDS = [
+    (12, "soft rounded sub-bass, clean deep low-end"),
+    (25, "smooth deep sub-bass, firm clean low-end"),
+    (42, "warm analog bassline, rounded supportive low-end"),
+    (60, "warm analog bassline with a gritty edge, punchy low-end drive"),
+    (72, "heavy driving bass, saturated low-end"),
+    (85, "heavy gritty bass, hard-clipped saturated low-end"),
+    (95, "brutal distorted industrial bassline, punishing low-end"),
+    (None, "overdriven, shredded industrial bass wall, maximum low-end aggression"),
+]
+
+GLITCH_BANDS = [
+    (10, "pristine, clean digital production"),
+    (20, "clean production, polished digital signals"),
+    (35, "sparse glitch accents, occasional clicks and pops"),
+    (50, "noticeable glitch textures, regular click-and-pop details, brief stutters"),
+    (65, "dense glitch aesthetics, frequent micro-stutters"),
+    (80, "heavy glitch processing, constant stutter-edits and tape stops"),
+    (92, "chaotic digital fragmentation, severe glitching, granular degradation"),
+    (None, "total granular disintegration, relentless stutter spray"),
+]
+
+DRUM_BANDS = [
+    (10, "near-absent percussion, faint textural clicks"),
+    (20, "minimalist sparse percussion, occasional soft kick"),
+    (35, "light electronic beat, restrained kick and hats"),
+    (50, "steady electronic beat, clean kick-snare pattern, driving hi-hats"),
+    (65, "heavy drums, syncopated percussion, firm punchy kick"),
+    (80, "pounding heavy drums, aggressive syncopated percussion, metallic snares"),
+    (92, "punishing industrial drums, hyper-compressed kicks, dense breakbeats"),
+    (None, "overwhelming rhythmic barrage, blast-beat intensity, relentless percussion"),
+]
+
+ATMOSPHERE_BANDS = [
+    (10, "bone-dry production, no reverb, fully upfront"),
+    (20, "dry close-mic production, minimal spatial treatment"),
+    (35, "modest spatial depth, small-room ambience"),
+    (50, "natural room reverb, warm spatial depth"),
+    (65, "wide atmospheric space, lush pads, gentle echoes"),
+    (80, "vast atmospheric depths, deep reverb pads, long sweeping echoes"),
+    (92, "cavernous reverbs, long decay tails, immersive drone backdrops"),
+    (None, "infinite cosmic reverb, endless decay, immense wall of sound"),
+]
+
+# Harmony keeps WS1's inclusive-upper boundaries (<=40, <=75) and splits within them.
+HARMONY_BANDS = [
+    (16, "sparse single-line"),
+    (26, "simple minimalist"),
+    (41, "simple, occasionally added-tone"),
+    (56, "layered, rich"),
+    (76, "dense extended-chord, lush voiced"),
+    (89, "highly complex, intricate"),
+    (None, "avant-garde, dissonant clustered"),
+]
+
+
 def analyze_bpm(bpm: int) -> str:
     if bpm < 90:
         return "downtempo, slow-paced"
@@ -10,15 +90,10 @@ def analyze_bpm(bpm: int) -> str:
     else:
         return "hyper-tempo, frenetic speed, breakneck pace"
 
+
 def analyze_energy(energy: int) -> str:
-    if energy < 30:
-        return "calm, relaxed, minimalist, subdued, low-energy"
-    elif energy < 60:
-        return "moderate energy, steady pulse, solid groove"
-    elif energy < 85:
-        return "high energy, driving rhythm, intense power"
-    else:
-        return "extreme energy, explosive impact, relentless power, maximum intensity"
+    return _band(energy, ENERGY_BANDS)
+
 
 def analyze_motif(motif_type: str, presence: int, behavior: str) -> str:
     if motif_type == "no motif" or presence == 0:
@@ -33,53 +108,24 @@ def analyze_motif(motif_type: str, presence: int, behavior: str) -> str:
     return f"{presence_word} {behavior} {motif_type} motif"
 
 def analyze_harmony(mode: str, complexity: int) -> str:
-    complexity_word = "simple minimalist"
-    if complexity > 75:
-        complexity_word = "highly complex, avant-garde, intricate"
-    elif complexity > 40:
-        complexity_word = "layered, rich"
-        
-    return f"{complexity_word} harmonies in a {mode} scale"
+    return f"{_band(complexity, HARMONY_BANDS)} harmonies in a {mode} scale"
+
 
 def analyze_bass(aggression: int) -> str:
-    if aggression < 25:
-        return "smooth, deep sub-bass, clean low-end"
-    elif aggression < 60:
-        return "warm analog bassline, solid low-end presence"
-    elif aggression < 85:
-        return "heavy driving bass, gritty saturated low-end"
-    else:
-        return "brutal, distorted, aggressive industrial synth bassline, punishing low-end"
+    return _band(aggression, BASS_BANDS)
+
 
 def analyze_glitch(density: int) -> str:
-    if density < 20:
-        return "clean production, pristine digital signals"
-    elif density < 50:
-        return "subtle glitch textures, light click-and-pop details"
-    elif density < 80:
-        return "dense glitch aesthetics, frequent micro-stutters, stutter-edits, tape stops"
-    else:
-        return "chaotic digital fragmentation, severe glitching, granular audio degradation, stutter spray"
+    return _band(density, GLITCH_BANDS)
+
 
 def analyze_drums(intensity: int) -> str:
-    if intensity < 20:
-        return "minimalist drums, sparse clicking hats, occasional kick"
-    elif intensity < 50:
-        return "standard electronic beats, clean kick-snare pattern, driving hi-hats"
-    elif intensity < 80:
-        return "heavy drums, aggressive syncopated percussion, pounding beats, metallic snares"
-    else:
-        return "punishing blast beats, hyper-compressed industrial kicks, overwhelming rhythmic chaos, dense complex breakbeats"
+    return _band(intensity, DRUM_BANDS)
+
 
 def analyze_atmosphere(depth: int) -> str:
-    if depth < 20:
-        return "dry production, upfront spatial treatment, intimate close-mic feel"
-    elif depth < 50:
-        return "moderate spatial depth, natural room reverb, warm acoustic spaces"
-    elif depth < 80:
-        return "vast atmospheric depths, lush synthesizer pads, sweeping echoes"
-    else:
-        return "cavernous cosmic reverbs, infinite decay tails, dark industrial drone backdrops, immense wall of sound"
+    return _band(depth, ATMOSPHERE_BANDS)
+
 
 class CompositionEngine:
     @staticmethod

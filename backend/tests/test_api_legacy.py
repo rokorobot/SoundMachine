@@ -41,7 +41,7 @@ def test_saving_from_legacy_associated_preset_continues_lineage(legacy_client):
     assert rec["lineage_key"] == "legacy:PSYCH_TEC"
     assert rec["version"] == 3
     assert rec["snapshot_id"] == "PSYCH_TEC_0003"
-    assert rec["engine_version"] == "1.0.0-ws1"
+    assert rec["engine_version"] == "2.0.0-ws2"
     assert rec["artifacts_provenance"] == "STORED"
 
 

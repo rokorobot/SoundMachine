@@ -1,29 +1,44 @@
+INSTRUMENT_DESCRIPTORS = {
+    "cathedral organ": "cold cathedral organ motif",
+    "synth piano": "glassy synth piano motif",
+    "FM synth hook": "metallic FM synth hook motif",
+    "electric guitar riff": "gritty electric guitar riff",
+    "vocal phrase": "processed vocal phrase motif",
+    "bass motif": "distorted analog bass motif",
+    "bell motif": "crystalline chime bell motif",
+    "choir pad": "ethereal choir pad motif",
+}
+
+
+def has_motif(motif_type: str, presence: int) -> bool:
+    return not (motif_type == "no motif" or presence == 0)
+
+
 class MotifEngine:
     @staticmethod
     def generate_block(motif_type: str, presence: int, behavior: str, harmony_mode: str) -> str:
         """
         Creates a structured "Core Musical Identity Block" separate from style tags.
         """
-        if motif_type == "no motif" or presence == 0:
-            return (
-                "[Core Musical Identity:\n"
-                "no primary melodic motif,\n"
-                "focus strictly on micro-rhythm and texture,\n"
-                "drones and atmospheric tension serve as structural glue]"
-            )
+        parts = MotifEngine.identity_parts(motif_type, presence, behavior, harmony_mode)
+        return "[Core Musical Identity:\n" + ",\n".join(parts) + "]"
+
+    @staticmethod
+    def identity_line(motif_type: str, presence: int, behavior: str, harmony_mode: str) -> str:
+        """WS2 (P4/P10): the single-line motif identity statement used once per prompt body."""
+        return ", ".join(MotifEngine.identity_parts(motif_type, presence, behavior, harmony_mode))
+
+    @staticmethod
+    def identity_parts(motif_type: str, presence: int, behavior: str, harmony_mode: str) -> list:
+        if not has_motif(motif_type, presence):
+            return [
+                "no primary melodic motif",
+                "focus strictly on micro-rhythm and texture",
+                "drones and atmospheric tension serve as structural glue",
+            ]
 
         # 1. Base instrument adjective
-        instrument_descriptors = {
-            "cathedral organ": "cold cathedral organ motif",
-            "synth piano": "glassy synth piano motif",
-            "FM synth hook": "metallic FM synth hook motif",
-            "electric guitar riff": "gritty electric guitar riff",
-            "vocal phrase": "processed vocal phrase motif",
-            "bass motif": "distorted analog bass motif",
-            "bell motif": "crystalline chime bell motif",
-            "choir pad": "ethereal choir pad motif"
-        }
-        instrument = instrument_descriptors.get(motif_type, f"custom {motif_type} motif")
+        instrument = INSTRUMENT_DESCRIPTORS.get(motif_type, f"custom {motif_type} motif")
 
         # 2. Harmony key phrase
         harmony_descriptors = {
@@ -56,11 +71,4 @@ class MotifEngine:
             presence_phrase = "ghostly sub-level presence drifting behind main mix elements"
             role_phrase = "serves as a faint memory cell popping up occasionally"
 
-        return (
-            f"[Core Musical Identity:\n"
-            f"{instrument},\n"
-            f"{harmony_phrase},\n"
-            f"{behavior_phrase},\n"
-            f"{presence_phrase},\n"
-            f"{role_phrase}]"
-        )
+        return [instrument, harmony_phrase, behavior_phrase, presence_phrase, role_phrase]
