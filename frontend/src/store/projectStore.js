@@ -11,17 +11,47 @@ const DEFAULT_BLUEPRINT = {
   motif_presence: 50, motif_behavior: 'fragmenting', harmony_mode: 'minor',
   harmony_complexity: 60, bass_aggression: 80, glitch_density: 95, drum_intensity: 85,
   atmosphere_depth: 40, target_model: 'suno',
+  // WS2 (P6): optional operator prompt controls with behavior-preserving defaults.
+  musical_key: null, vocal_style: '', lyric_theme: '', negative_override: null,
 };
 
-// Fixed field order — must match the backend canonical key (lineage.py).
-const BLUEPRINT_FIELDS = [
+const WS2_DEFAULTS = { musical_key: null, vocal_style: '', lyric_theme: '', negative_override: null };
+
+// Fixed field order — must match the backend canonical key (lineage.py) and the
+// shared fixture shared/blueprint_fields.json (WS2 P43, W7).
+export const BLUEPRINT_FIELDS = [
   'genre', 'bpm', 'energy', 'motif_type', 'motif_presence', 'motif_behavior',
   'harmony_mode', 'harmony_complexity', 'bass_aggression', 'glitch_density',
   'drum_intensity', 'atmosphere_depth', 'target_model',
+  'musical_key', 'vocal_style', 'lyric_theme', 'negative_override',
 ];
 
+// Drift scoring keeps its WS1 field set; drift redesign is out of WS2 scope (P42).
+const DRIFT_FIELDS = BLUEPRINT_FIELDS.slice(0, 13);
+
+// Blueprints from older sources (pre-WS2 presets/snapshots) parse with defaults (P44).
+export function withDefaults(bp) {
+  const out = { ...bp };
+  for (const [k, v] of Object.entries(WS2_DEFAULTS)) {
+    if (out[k] === undefined) out[k] = v;
+  }
+  return out;
+}
+
 export function canonicalKey(bp) {
-  return JSON.stringify(BLUEPRINT_FIELDS.map((f) => [f, bp[f]]));
+  const full = withDefaults(bp);
+  return JSON.stringify(BLUEPRINT_FIELDS.map((f) => [f, full[f]]));
+}
+
+// P25/P26: the UI negative mode. Persisted state is only the tri-state
+// negative_override; `negativeDraft` is ephemeral, session-local UI state that
+// keeps the Custom editor open while its text is empty.
+export function negativeMode(st) {
+  const ov = st.workingBlueprint.negative_override;
+  if (st.negativeDraft !== null && st.negativeDraft !== undefined) return 'custom';
+  if (ov === null || ov === undefined) return 'machine';
+  if (ov === '') return 'none';
+  return 'custom';
 }
 
 const ARTIFACT_KEYS = ['prompts', 'motif_block', 'arrangement_timeline', 'scores', 'recommendations'];
@@ -117,6 +147,29 @@ export const useProjectStore = create((set, get) => {
     if (!maxTimer) maxTimer = setTimeout(fire, PREVIEW_MAX_WAIT_MS);
   }
 
+  // The then-current machine negative default (F4): the current-revision preview
+  // when available, otherwise a read-only preview request that never touches
+  // preview state.
+  async function currentMachineNegatives() {
+    const st = get();
+    const pa = st.previewArtifacts;
+    if (pa && pa.issuedRevision === st.revision && typeof pa.machine_negative_prompt === 'string') {
+      return pa.machine_negative_prompt;
+    }
+    try {
+      const res = await fetch(`${BACKEND_URL}/api/preview`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...st.workingBlueprint, negative_override: null }),
+      });
+      if (!res.ok) return '';
+      const data = await res.json();
+      return typeof data.machine_negative_prompt === 'string' ? data.machine_negative_prompt : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
   const initialDisplayed = null;
 
   return {
@@ -147,6 +200,9 @@ export const useProjectStore = create((set, get) => {
     // --- derived display (recomputed on each transition) ---
     displayed: initialDisplayed,
 
+    // --- WS2 negative-mode editor draft (ephemeral, never persisted) ---
+    negativeDraft: null,
+
     // --- registry ---
     snapshots: [],
     snapshotsTotal: 0,
@@ -176,14 +232,39 @@ export const useProjectStore = create((set, get) => {
     },
 
     setFullBlueprint: (bp) => {
-      refresh({ workingBlueprint: { ...bp }, revision: get().revision + 1 });
+      refresh({ workingBlueprint: withDefaults(bp), revision: get().revision + 1 });
       schedulePreview();
       if (get().referenceBlueprint) get().runComparison();
     },
 
+    // --- WS2 negative mode (P26 / F4) ---
+    setNegativeMode: async (mode) => {
+      const st = get();
+      if (mode === 'machine' || mode === 'none') {
+        set({ negativeDraft: null });
+        const value = mode === 'machine' ? null : '';
+        if (st.workingBlueprint.negative_override !== value) get().setBlueprintField('negative_override', value);
+        return;
+      }
+      if (negativeMode(st) === 'custom') return;
+      // Entering Custom: open the editor now, then make a ONE-TIME copy of the
+      // then-current machine default. Afterwards the text is operator-owned.
+      set({ negativeDraft: '' });
+      const prefill = await currentMachineNegatives();
+      if (get().negativeDraft !== '') return; // operator typed or left Custom meanwhile
+      get().setCustomNegativeText(prefill);
+    },
+
+    setCustomNegativeText: (text) => {
+      set({ negativeDraft: text });
+      // Whitespace-only is never sent (P27): an empty custom list means no negatives.
+      const value = text.trim() === '' ? '' : text;
+      if (get().workingBlueprint.negative_override !== value) get().setBlueprintField('negative_override', value);
+    },
+
     bindToPreset: (preset) => {
       clearTimers();
-      const bp = { ...preset.blueprint };
+      const bp = withDefaults(preset.blueprint);
       refresh({
         workingBlueprint: bp,
         revision: get().revision + 1,
@@ -195,6 +276,7 @@ export const useProjectStore = create((set, get) => {
         lineage: { key: null, displayName: preset.name, originType: 'preset', originRef: String(preset.id), parentSnapshotId: null },
         previewArtifacts: null,
         previewStatus: 'idle',
+        negativeDraft: null,
       });
       schedulePreview(); // preset-bound but never-saved uses live previews
     },
@@ -206,7 +288,7 @@ export const useProjectStore = create((set, get) => {
         const rec = await res.json();
         clearTimers();
         if (inFlightController) inFlightController.abort();
-        const bp = { ...rec.blueprint };
+        const bp = withDefaults(rec.blueprint);
         // R6/R7: adopt stored artifacts verbatim, rebind lineage, NO preview scheduled.
         refresh({
           workingBlueprint: bp,
@@ -219,6 +301,7 @@ export const useProjectStore = create((set, get) => {
           lineage: { key: rec.lineage_key, displayName: rec.lineage_display, originType: 'snapshot', originRef: rec.snapshot_id, parentSnapshotId: rec.snapshot_id },
           previewArtifacts: null,
           previewStatus: 'idle',
+          negativeDraft: null,
         });
         return rec;
       } catch (e) {
@@ -273,7 +356,9 @@ export const useProjectStore = create((set, get) => {
         }));
         // R37: never overwrite post-click edits.
         if (canonicalKey(get().workingBlueprint) === captured.key) {
-          refresh({ previewArtifacts: null }); // no edits during flight -> adopt returned, clean
+          // No edits during flight -> adopt the returned (server-normalized, e.g.
+          // trimmed vocal fields) blueprint and artifacts; state is clean.
+          refresh({ previewArtifacts: null, workingBlueprint: withDefaults(rec.blueprint) });
         } else {
           refresh({}); // recompute dirty vs the new boundKey
           schedulePreview(); // edited during flight -> one preview for the current working blueprint
@@ -348,7 +433,7 @@ export const useProjectStore = create((set, get) => {
         if (!res.ok) return;
         const data = await res.json();
         let total = 0;
-        for (const key of BLUEPRINT_FIELDS) {
+        for (const key of DRIFT_FIELDS) {
           const diffObj = data.diff?.[key];
           if (diffObj) {
             if (typeof diffObj.delta === 'number') {
@@ -359,7 +444,7 @@ export const useProjectStore = create((set, get) => {
             }
           }
         }
-        const driftScore = Math.round((total / BLUEPRINT_FIELDS.length) * 100);
+        const driftScore = Math.round((total / DRIFT_FIELDS.length) * 100);
         let driftClassification = 'Nearly identical';
         if (driftScore > 50) driftClassification = 'New blueprint';
         else if (driftScore > 25) driftClassification = 'Significant mutation';
@@ -378,7 +463,7 @@ export const useProjectStore = create((set, get) => {
         boundArtifacts: null, boundProvenance: null,
         lineage: { key: null, displayName: 'CUSTOM', originType: 'custom', originRef: null, parentSnapshotId: null },
         previewArtifacts: null, previewStatus: 'idle', previewError: null,
-        saveInFlight: null, saveError: null, displayed: null,
+        saveInFlight: null, saveError: null, displayed: null, negativeDraft: null,
         snapshots: [], snapshotsTotal: 0, snapshotsCursor: null,
         referenceBlueprint: null, comparisonResult: null, driftScore: 0, driftClassification: 'Nearly identical',
         ...overrides,

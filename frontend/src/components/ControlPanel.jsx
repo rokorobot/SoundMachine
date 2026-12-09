@@ -1,8 +1,8 @@
 'use client';
 
 import React from 'react';
-import { useProjectStore } from '../store/projectStore';
-import { Sliders, Radio, Music, Zap, Layers } from 'lucide-react';
+import { useProjectStore, negativeMode } from '../store/projectStore';
+import { Sliders, Radio, Music, Zap, Layers, MessageSquare } from 'lucide-react';
 
 const GENRES = [
   { value: 'psycho_glitch_techno', label: 'PSYCHO GLITCH TECHNO' },
@@ -39,8 +39,25 @@ const HARMONY_MODES = [
   'dorian'
 ];
 
+// WS2 (P33): 24 canonical keys, sharp-preferred.
+const KEY_ROOTS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const MUSICAL_KEYS = KEY_ROOTS.flatMap((r) => [`${r} major`, `${r} minor`]);
+
+// P26: three explicit negative modes; only Custom shows the editor.
+const NEGATIVE_MODES = [
+  { value: 'machine', label: 'MACHINE' },
+  { value: 'none', label: 'NO NEGATIVES' },
+  { value: 'custom', label: 'CUSTOM' },
+];
+
 export default function ControlPanel() {
-  const { workingBlueprint: blueprint, setBlueprintField } = useProjectStore();
+  const store = useProjectStore();
+  const { workingBlueprint: blueprint, setBlueprintField, setNegativeMode, setCustomNegativeText, negativeDraft } = store;
+  const negMode = negativeMode(store);
+  const negText = negativeDraft ?? blueprint.negative_override ?? '';
+  // P30/P40: disclose operator-driven vocal direction on a non-vocal motif.
+  const vocalByOperator = blueprint.motif_type !== 'vocal phrase'
+    && ((blueprint.vocal_style || '').trim() !== '' || (blueprint.lyric_theme || '').trim() !== '');
 
   const handleSliderChange = (field, e) => {
     setBlueprintField(field, parseInt(e.target.value, 10));
@@ -305,6 +322,94 @@ export default function ControlPanel() {
                 className="w-full h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-red-500"
               />
             </div>
+          </div>
+        </div>
+
+        {/* WS2 Prompt Controls Section (P40) */}
+        <div className="space-y-4">
+          <h3 className="text-[10px] font-bold font-mono text-zinc-500 uppercase tracking-widest border-b border-zinc-900 pb-1 flex items-center space-x-1">
+            <MessageSquare className="w-3 h-3 text-violet-400" />
+            <span>05 // PROMPT CONTROLS</span>
+          </h3>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1">
+              <label className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Musical Key</label>
+              <select
+                value={blueprint.musical_key ?? ''}
+                onChange={(e) => setBlueprintField('musical_key', e.target.value === '' ? null : e.target.value)}
+                className="w-full bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-zinc-200 font-mono focus:outline-none focus:border-violet-500/50"
+              >
+                <option value="">NONE</option>
+                {MUSICAL_KEYS.map((k) => (
+                  <option key={k} value={k}>{k.toUpperCase()}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Vocal Style</label>
+              <input
+                type="text"
+                maxLength={120}
+                value={blueprint.vocal_style ?? ''}
+                placeholder="e.g. cold spoken-word alto"
+                onChange={(e) => setBlueprintField('vocal_style', e.target.value)}
+                className="w-full bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-zinc-200 font-mono placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Lyric Theme</label>
+            <input
+              type="text"
+              maxLength={200}
+              value={blueprint.lyric_theme ?? ''}
+              placeholder="lyrical subject, e.g. a city after the power fails"
+              onChange={(e) => setBlueprintField('lyric_theme', e.target.value)}
+              className="w-full bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-zinc-200 font-mono placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50"
+            />
+          </div>
+
+          {vocalByOperator && (
+            <div className="text-[9px] font-mono uppercase tracking-widest px-2.5 py-1 rounded border bg-violet-950/20 border-violet-900/40 text-violet-300">
+              VOCAL DIRECTION BY OPERATOR · motif is not a vocal phrase
+            </div>
+          )}
+
+          <div className="space-y-1.5">
+            <label className="text-[10px] font-mono text-zinc-400 uppercase tracking-wider">Negative Prompt</label>
+            <div className="flex space-x-1.5">
+              {NEGATIVE_MODES.map((m) => (
+                <button
+                  key={m.value}
+                  onClick={() => setNegativeMode(m.value)}
+                  className={`flex-1 px-2 py-1 text-[9px] font-mono border rounded transition-all uppercase ${
+                    negMode === m.value
+                      ? 'bg-violet-950/40 border-violet-600/80 text-violet-300'
+                      : 'bg-zinc-900 border-zinc-800 text-zinc-500 hover:text-zinc-300'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+            {negMode === 'custom' && (
+              <>
+                <textarea
+                  rows={2}
+                  maxLength={400}
+                  value={negText}
+                  placeholder="elements to exclude, comma-separated"
+                  onChange={(e) => setCustomNegativeText(e.target.value)}
+                  className="w-full bg-zinc-900 border border-zinc-800 rounded px-2.5 py-1.5 text-xs text-zinc-200 font-mono placeholder:text-zinc-600 focus:outline-none focus:border-violet-500/50 resize-none"
+                />
+                {negText.trim() === '' && (
+                  <p className="text-[9px] font-mono text-zinc-500 uppercase tracking-wider">Empty: no negatives are exported</p>
+                )}
+              </>
+            )}
           </div>
         </div>
 

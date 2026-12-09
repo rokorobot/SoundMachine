@@ -98,7 +98,8 @@ export default function PromptPreview() {
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
                 <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">
-                  {previewModel === 'suno' ? 'Style Tags' : 'Descriptor Tags'}
+                  {/* P41: display-only platform captions */}
+                  {previewModel === 'suno' ? 'Style Description' : 'Prompt/Tags'}
                   <span className="ml-1.5 text-zinc-600">
                     ({(previewModel === 'suno' ? activePrompts.style_tags : activePrompts.tags || '').length} chars)
                   </span>
@@ -136,7 +137,7 @@ export default function PromptPreview() {
             {/* Field 3: Negative Prompt */}
             <div className="space-y-1.5">
               <div className="flex justify-between items-center">
-                <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">Negative Prompt / Excluded Tags</span>
+                <span className="text-[10px] font-mono text-zinc-500 uppercase tracking-wider">{previewModel === 'suno' ? 'Exclude Styles' : 'Style Reduction'}</span>
                 <button
                   onClick={() => handleCopy(activePrompts.negative_prompt, 'negative')}
                   className="p-1 rounded text-zinc-500 hover:text-zinc-300 hover:bg-zinc-900 transition"
@@ -146,7 +147,7 @@ export default function PromptPreview() {
                 </button>
               </div>
               <div className="bg-zinc-900/60 border border-zinc-850 p-2.5 rounded text-xs font-mono text-zinc-400 select-all">
-                {activePrompts.negative_prompt}
+                {activePrompts.negative_prompt || <span className="text-zinc-600">(no negatives)</span>}
               </div>
             </div>
           </div>
